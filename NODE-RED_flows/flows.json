@@ -1,0 +1,935 @@
+[
+    {
+        "id": "c5d8bdeffa09ba36",
+        "type": "tab",
+        "label": "Flow do telhado",
+        "disabled": false,
+        "info": "",
+        "env": []
+    },
+    {
+        "id": "cg-telemetry-v1",
+        "type": "tab",
+        "label": "ClimaGuard — Monitoramento web",
+        "disabled": false,
+        "info": "Somente leitura. Não aciona o motor."
+    },
+    {
+        "id": "cg-control-v1",
+        "type": "tab",
+        "label": "ClimaGuard — Controle e horários",
+        "disabled": false,
+        "info": "Controlador desarmado ao iniciar. Apenas open, close e home. Nenhum endpoint aceita comandos shell."
+    },
+    {
+        "id": "cg-telegram-v1",
+        "type": "tab",
+        "label": "ClimaGuard — Alertas Telegram",
+        "disabled": false,
+        "info": "MHRT → detectar novo episódio → fila persistente → HTTPS Telegram → confirmação e auditoria. Independente do modo do motor."
+    },
+    {
+        "id": "09708087c76afa03",
+        "type": "rpi-gpio in",
+        "z": "c5d8bdeffa09ba36",
+        "name": "Chuva MHRT · 0 = chuva",
+        "pin": "4",
+        "intype": "up",
+        "debounce": "25",
+        "read": true,
+        "bcm": true,
+        "x": 130,
+        "y": 440,
+        "wires": [
+            [
+                "fabf3b56c87437c7"
+            ]
+        ]
+    },
+    {
+        "id": "fabf3b56c87437c7",
+        "type": "debug",
+        "z": "c5d8bdeffa09ba36",
+        "name": "debug 2",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "payload",
+        "targetType": "msg",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 640,
+        "y": 460,
+        "wires": []
+    },
+    {
+        "id": "39dcdd50c01df571",
+        "type": "exec",
+        "z": "c5d8bdeffa09ba36",
+        "d": true,
+        "command": "/home/dietpi/proyecto_int_3/src/motor_control",
+        "addpay": "payload",
+        "append": "",
+        "useSpawn": "false",
+        "timer": "",
+        "winHide": false,
+        "oldrc": false,
+        "name": "motor_control",
+        "x": 820,
+        "y": 320,
+        "wires": [
+            [
+                "3b5e157f9ede6d89"
+            ],
+            [],
+            []
+        ]
+    },
+    {
+        "id": "1729ecc990655199",
+        "type": "json",
+        "z": "c5d8bdeffa09ba36",
+        "name": "",
+        "property": "payload",
+        "action": "",
+        "pretty": false,
+        "x": 1030,
+        "y": 160,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "3b5e157f9ede6d89",
+        "type": "debug",
+        "z": "c5d8bdeffa09ba36",
+        "name": "debug 3",
+        "active": true,
+        "tosidebar": true,
+        "console": false,
+        "tostatus": false,
+        "complete": "false",
+        "statusVal": "",
+        "statusType": "auto",
+        "x": 1060,
+        "y": 320,
+        "wires": []
+    },
+    {
+        "id": "cg-note",
+        "type": "comment",
+        "z": "cg-telemetry-v1",
+        "name": "MHRT — detecção de chuva",
+        "info": "Sensor digital: 0 significa chuva e 1 significa sem chuva.",
+        "x": 300,
+        "y": 40,
+        "wires": []
+    },
+    {
+        "id": "cg-rain",
+        "type": "function",
+        "z": "cg-telemetry-v1",
+        "name": "Guardar sinal de chuva",
+        "func": "const payload=msg.payload;\nif(payload!==0&&payload!==1&&payload!=='0'&&payload!=='1')return null;\nconst raw=Number(payload);\nglobal.set('cgRain',{raw,at:new Date().toISOString(),rainActiveLevel:0});\nglobal.get('cgRoofRuntime')?.updateRain(raw);\nmsg.payload=raw;\nmsg.cgRainActiveLevel=0;\nreturn msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 300,
+        "y": 110,
+        "wires": [
+            [
+                "cg-rain-alert-link"
+            ]
+        ]
+    },
+    {
+        "id": "cg-http",
+        "type": "http in",
+        "z": "cg-telemetry-v1",
+        "name": "GET telemetria",
+        "url": "/climaguard/telemetry",
+        "method": "get",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 150,
+        "y": 270,
+        "wires": [
+            [
+                "cg-snapshot"
+            ]
+        ]
+    },
+    {
+        "id": "cg-snapshot",
+        "type": "function",
+        "z": "cg-telemetry-v1",
+        "name": "Responder telemetria",
+        "func": "if(msg.req.headers.authorization!==\"Bearer e1d586cc01d48ec42273e60120536f76024a556f39a199056e7a5b7c060f1dd3\"){msg.statusCode=401;msg.payload={message:'Acesso não autorizado'};}else{\nconst sample=global.get('cgRain');\nconst rain=sample&&(sample.rainActiveLevel??1)===0?sample:null;\nmsg.statusCode=200;msg.payload={at:new Date().toISOString(),rain,sources:{\"rainPin\":\"4\",\"sensor\":\"MHRT\",\"rainActiveLevel\":0},motor:global.get('cgMotorStatus')??null};}msg.headers={'Content-Type':'application/json','Cache-Control':'no-store'};return msg;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 400,
+        "y": 270,
+        "wires": [
+            [
+                "cg-response"
+            ]
+        ]
+    },
+    {
+        "id": "cg-response",
+        "type": "http response",
+        "z": "cg-telemetry-v1",
+        "name": "JSON",
+        "statusCode": "",
+        "headers": {},
+        "x": 670,
+        "y": 270,
+        "wires": []
+    },
+    {
+        "id": "cg-motor-status",
+        "type": "status",
+        "z": "cg-telemetry-v1",
+        "name": "Observar status motor",
+        "scope": [
+            "cg-motor-exec-open",
+            "cg-motor-exec-close",
+            "cg-motor-exec-home"
+        ],
+        "x": 200,
+        "y": 350,
+        "wires": [
+            [
+                "cg-store-status"
+            ]
+        ]
+    },
+    {
+        "id": "cg-store-status",
+        "type": "function",
+        "z": "cg-telemetry-v1",
+        "name": "Guardar status motor",
+        "func": "global.set('cgMotorStatus',{text:String(msg.status?.text??''),at:new Date().toISOString()});return null;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [],
+        "x": 500,
+        "y": 350,
+        "wires": [
+            []
+        ]
+    },
+    {
+        "id": "cg-rain-alert-link",
+        "type": "link out",
+        "z": "cg-telemetry-v1",
+        "name": "Chuva → Telegram nos dois modos",
+        "mode": "link",
+        "links": [
+            "cg-tg-rain-link"
+        ],
+        "x": 530,
+        "y": 110,
+        "wires": []
+    },
+    {
+        "id": "cg-control-control-http",
+        "type": "http in",
+        "z": "cg-control-v1",
+        "name": "GET control",
+        "url": "/climaguard/control",
+        "method": "get",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 170,
+        "y": 130,
+        "wires": [
+            [
+                "cg-control-control-route"
+            ]
+        ]
+    },
+    {
+        "id": "cg-control-settings-http",
+        "type": "http in",
+        "z": "cg-control-v1",
+        "name": "PUT settings",
+        "url": "/climaguard/settings",
+        "method": "put",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 170,
+        "y": 190,
+        "wires": [
+            [
+                "cg-control-settings-route"
+            ]
+        ]
+    },
+    {
+        "id": "cg-control-commands-http",
+        "type": "http in",
+        "z": "cg-control-v1",
+        "name": "POST commands",
+        "url": "/climaguard/commands",
+        "method": "post",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 170,
+        "y": 250,
+        "wires": [
+            [
+                "cg-control-commands-route"
+            ]
+        ]
+    },
+    {
+        "id": "cg-control-arm-http",
+        "type": "http in",
+        "z": "cg-control-v1",
+        "name": "POST arm",
+        "url": "/climaguard/arm",
+        "method": "post",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 170,
+        "y": 310,
+        "wires": [
+            [
+                "cg-control-arm-route"
+            ]
+        ]
+    },
+    {
+        "id": "cg-control-control-route",
+        "type": "change",
+        "z": "cg-control-v1",
+        "name": "control",
+        "rules": [
+            {
+                "t": "set",
+                "p": "cgRoute",
+                "pt": "msg",
+                "to": "control",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 380,
+        "y": 130,
+        "wires": [
+            [
+                "cg-control-runtime"
+            ]
+        ]
+    },
+    {
+        "id": "cg-control-settings-route",
+        "type": "change",
+        "z": "cg-control-v1",
+        "name": "settings",
+        "rules": [
+            {
+                "t": "set",
+                "p": "cgRoute",
+                "pt": "msg",
+                "to": "settings",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 380,
+        "y": 190,
+        "wires": [
+            [
+                "cg-control-runtime"
+            ]
+        ]
+    },
+    {
+        "id": "cg-control-commands-route",
+        "type": "change",
+        "z": "cg-control-v1",
+        "name": "commands",
+        "rules": [
+            {
+                "t": "set",
+                "p": "cgRoute",
+                "pt": "msg",
+                "to": "commands",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 380,
+        "y": 250,
+        "wires": [
+            [
+                "cg-control-runtime"
+            ]
+        ]
+    },
+    {
+        "id": "cg-control-arm-route",
+        "type": "change",
+        "z": "cg-control-v1",
+        "name": "arm",
+        "rules": [
+            {
+                "t": "set",
+                "p": "cgRoute",
+                "pt": "msg",
+                "to": "arm",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 380,
+        "y": 310,
+        "wires": [
+            [
+                "cg-control-runtime"
+            ]
+        ]
+    },
+    {
+        "id": "cg-control-runtime",
+        "type": "function",
+        "z": "cg-control-v1",
+        "name": "Controle persistente do telhado",
+        "func": "\nconst runtime=global.get('cgRoofRuntime');\nmsg.headers={'Content-Type':'application/json','Cache-Control':'no-store'};\nif(msg.req.headers.authorization!==\"Bearer e1d586cc01d48ec42273e60120536f76024a556f39a199056e7a5b7c060f1dd3\"){msg.statusCode=401;msg.payload={message:'Não autorizado'};return msg;}\nif(!runtime){msg.statusCode=503;msg.payload={message:'Controlador iniciando'};return msg;}\ntry{\n const input=msg.payload??{};\n if(msg.cgRoute==='control'){if(msg.req.headers['x-climaguard-time'])runtime.synchronize(msg.req.headers['x-climaguard-time']);msg.payload=runtime.snapshot();msg.statusCode=200;}\n else if(msg.cgRoute==='settings'){msg.payload=runtime.setSettings(input,String(input.actor??'Administrador'));msg.statusCode=200;}\n else if(msg.cgRoute==='arm'){msg.payload=runtime.arm(input,String(input.actor??'Administrador'));msg.statusCode=200;}\n else {msg.payload=runtime.command(input,String(input.actor??'Administrador'));msg.statusCode=202;}\n}catch(e){msg.statusCode=e.status??503;msg.payload={message:e.message};}return msg;",
+        "outputs": 4,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "\nconst factory=function createRoofRuntime(deps, options) {\n  const { fs, os, dispatch } = deps;\n  const now = deps.now ?? Date.now;\n  const timers = deps.timers ?? { setInterval, clearInterval, setTimeout, clearTimeout };\n  const rainActiveLevel = options.rainActiveLevel ?? 1;\n  if (rainActiveLevel !== 0 && rainActiveLevel !== 1) throw new Error('Nível ativo de chuva inválido.');\n  const directory = options.directory ?? os.homedir() + '/.climaguard';\n  const filename = directory + '/control.json';\n  const defaults = { mode:'MANUAL',scheduleEnabled:false,openingTime:null,closingTime:null,rainEnabled:true,reopenWhenDry:false,manualRainProtection:false,telegramEnabled:false,timeZone:'America/Sao_Paulo',dryDelaySeconds:30 };\n  const commands=['open','close','home'];\n  let persisted = { settings:defaults,revision:0,events:[],requests:[],fired:[] };\n  let error='',armed=false,active=null,closed=false;\n  let rain=null,previousRain=null,drySince=null,lastRainAction=null;\n  let lastTick=null,clockTrusted=false;\n  let roof='UNKNOWN',lastResult=null,commandTimer=null;\n  let stdout='',stderr='',timedOut=false;\n  const iso=()=>new Date(now()).toISOString();\n  function fail(message,status=400){const e=new Error(message);e.status=status;throw e;}\n  try {\n    fs.mkdirSync(directory,{recursive:true,mode:0o700});\n    if(fs.existsSync(filename))persisted=JSON.parse(fs.readFileSync(filename,'utf8'));\n    if(!persisted.settings||!Array.isArray(persisted.requests)||!Array.isArray(persisted.events)||!Array.isArray(persisted.fired))throw new Error('Estrutura inválida');\n    persisted.settings={...defaults,...persisted.settings};\n  }catch(e){error='Não foi possível carregar a configuração persistida: '+e.message;}\n  function save(){\n    try{\n      const fd=fs.openSync(filename+'.tmp','w',0o600);\n      try { fs.writeFileSync(fd,JSON.stringify(persisted));fs.fsyncSync(fd); } finally {fs.closeSync(fd);}\n      fs.renameSync(filename+'.tmp',filename);\n    }catch(e){armed=false;error='Falha de persistência: '+e.message;fail(error,503);}\n  }\n  function event(actor,action,detail){\n    persisted.events.unshift({id:now().toString(36)+'-'+Math.random().toString(36).slice(2,10),at:iso(),actor,action,detail});\n    persisted.events=persisted.events.slice(0,300);save();\n  }\n  // A lost completion must never turn into a replay on restart.\n  if(!error){\n    for(const pending of persisted.requests.filter(r=>r.status==='RUNNING')){\n      pending.status='FAILED';\n      pending.error='O controlador reiniciou antes da confirmação do Exec. Confira a posição e o motor.';\n      pending.finishedAt=iso();\n      lastResult=pending;error=pending.error;\n      event(pending.actor,'Movimento sem confirmação após reinício',pending.command);\n    }\n  }\n  function readRoof(){\n    try { const s=fs.readFileSync(options.stateFile,'utf8').trim();roof=['OPEN','CLOSED','OPENING','CLOSING'].includes(s)?s:'UNKNOWN'; } catch {roof='UNKNOWN';}\n    return roof;\n  }\n  function availability(){\n    if(error)return {ready:false,reason:error};\n    if(!options.binary?.startsWith('/'))return {ready:false,reason:'Caminho absoluto do executável não configurado.'};\n    try { fs.accessSync(options.binary,fs.constants.X_OK); }catch{return {ready:false,reason:'Executável ausente ou sem permissão: '+options.binary};}\n    // No arbitrary sudo probing or shell commands. Permission comes from the runtime user or a configured narrow runner.\n    if(os.userInfo().uid!==0&&!options.useSudo)return {ready:false,reason:'O pigpio requer privilégio. Confirme a chamada sudo usada no Raspberry.'};\n    return {ready:true,reason:'Executável localizado. Habilite explicitamente o teste físico para movimentar.'};\n  }\n  function validateSettings(value){\n    if(!value||!['MANUAL','AUTOMATICO'].includes(value.mode))fail('Modo inválido.');\n    const setting={...defaults};\n    for(const k of ['scheduleEnabled','rainEnabled','reopenWhenDry','manualRainProtection','telegramEnabled']){if(typeof value[k]!=='boolean')fail('Configuração inválida: '+k);setting[k]=value[k];}\n    setting.mode=value.mode;\n    if(value.timeZone&&value.timeZone!=='America/Sao_Paulo')fail('Use o fuso America/Sao_Paulo.');\n    const time=/^([01]\\d|2[0-3]):[0-5]\\d$/;\n    if(setting.mode==='MANUAL'&&setting.scheduleEnabled){\n      if(!time.test(value.openingTime)||!time.test(value.closingTime)||value.openingTime===value.closingTime)fail('Informe horários válidos e diferentes.');\n      setting.openingTime=value.openingTime;setting.closingTime=value.closingTime;\n    }else{setting.scheduleEnabled=false;setting.openingTime=null;setting.closingTime=null;}\n    if(!Number.isInteger(value.dryDelaySeconds)||value.dryDelaySeconds<5||value.dryDelaySeconds>600)fail('Espera após a chuva: entre 5 e 600 segundos.');\n    setting.dryDelaySeconds=value.dryDelaySeconds;\n    if(setting.telegramEnabled&&!deps.isTelegramConfigured?.())fail('Cadastre o bot e a conversa na aba Telegram antes de ativar os avisos.');\n    return setting;\n  }\n  function setSettings(input,actor){\n    if(active)fail('Aguarde o movimento terminar.',409);\n    if(input.revision!==persisted.revision)fail('Configuração alterada em outro acesso. Atualize o painel.',409);\n    const value=validateSettings(input.settings);\n    if(value.scheduleEnabled&&!clockTrusted)fail('Sincronize o relógio do Raspberry antes de ativar horários.',409);\n    persisted.settings=value;persisted.revision++;lastRainAction=null;\n    event(actor,'Configuração alterada',JSON.stringify(value));\n    return {ok:true,settings:value,revision:persisted.revision};\n  }\n  function arm(input,actor){\n    if(input.enabled===false){if(active)fail('Há um movimento em andamento. A desabilitação não é uma parada de emergência.',409);armed=false;if(lastResult?.status==='FAILED'&&error===lastResult.error)error='';event(actor,'Acionamento desabilitado','Novos movimentos bloqueados; falha anterior reconhecida pelo operador.');return {ok:true};}\n    if(input.enabled!==true||input.confirmReady!==true)fail('Confirme a supervisão do protótipo.');\n    const state=availability();if(!state.ready)fail(state.reason,503);\n    if(persisted.settings.mode!=='MANUAL'||persisted.settings.scheduleEnabled)fail('Habilite primeiro em modo manual e com horários desligados.');\n    if(active)fail('Motor ocupado.',409);\n    armed=true;lastRainAction=null;event(actor,'Acionamento habilitado','Teste físico supervisionado.');return {ok:true};\n  }\n  function command(input,actor,origin='manual'){\n    if(closed)fail('Controlador encerrado.',503);\n    if(!commands.includes(input.command))fail('Use open, close ou home.');\n    if(typeof input.requestId!=='string'||!/^[a-zA-Z0-9-]{8,100}$/.test(input.requestId))fail('Identificador inválido.');\n    const existing=persisted.requests.find(r=>r.requestId===input.requestId);\n    if(existing){if(existing.command!==input.command||existing.actor!==actor)fail('Identificador já utilizado para outra operação.',409);return {ok:true,request:existing,duplicate:true};}\n    const expiry=Date.parse(input.expiresAt);\n    if(!Number.isFinite(expiry)||expiry<now()||expiry>now()+60000)fail('Comando expirado ou com validade inválida.');\n    if(!armed)fail('Habilite o teste físico no controle manual.',503);\n    const available=availability();if(!available.ready)fail(available.reason,503);\n    if(active)fail('Já existe um movimento em andamento.',409);\n    const s=persisted.settings;\n    if(origin==='manual'&&s.mode!=='MANUAL')fail('Ative o modo manual para enviar comandos.',409);\n    if(input.command==='open'&&((s.mode==='AUTOMATICO')||s.manualRainProtection)&&rain?.value!==false)fail('Abertura bloqueada: chuva ou leitura indisponível.',409);\n    const request={requestId:input.requestId,command:input.command,actor,origin,reason:input.reason??input.command,at:iso(),status:'RUNNING',state:readRoof(),error:null};\n    persisted.requests.unshift(request);persisted.requests=persisted.requests.slice(0,300);save();\n    active=request;event(actor,'Movimento solicitado',`${input.command}: ${request.reason}`);\n    stdout='';stderr='';timedOut=false;\n    // Exec handles process termination. A separate watchdog also catches a missing\n    // return wire. Keep the active request locked until its exit is confirmed.\n    commandTimer=timers.setTimeout(()=>{\n      timedOut=true;armed=false;\n      error='Tempo máximo excedido. Aguardando confirmação de término do Exec.';\n      request.error=error;\n      event(actor,'Tempo máximo de movimento',request.command);\n    },options.timeoutMs??120000);\n    try {\n      dispatch(request.command,request.requestId);\n    }catch(e){finish(null,e.message);}\n    return {ok:true,request};\n  }\n  function receiveExec(requestId,stream,payload){\n    if(closed||!active||active.requestId!==requestId)return;\n    if(stream==='stdout')stdout=(stdout+String(payload)).slice(-8192);\n    if(stream==='stderr')stderr=(stderr+String(payload)).slice(-8192);\n    if(stream==='exit'){\n      const code=Number.isInteger(payload?.code)?payload.code:null;\n      finish(code,payload?.signal?'Processo encerrado por '+payload.signal:null);\n    }\n  }\n  function finish(code,message){\n      const request=active;\n      timers.clearTimeout(commandTimer);commandTimer=null;\n      const disk=readRoof();\n      const expected=request.command==='open'?'OPEN':'CLOSED';\n      const success=code===0&&!message&&!timedOut&&stdout.trim()===expected&&disk===expected;\n      request.status=success?'SUCCEEDED':'FAILED';request.state=disk;request.finishedAt=iso();request.exitCode=code;\n      request.error=success?null:timedOut?'Tempo máximo excedido; verifique o mecanismo.':message||stderr.trim()||'Estado final não confirmado.';\n      active=null;lastResult=request;if(!success){armed=false;error=request.error;}\n      try{event(request.actor,success?'Movimento concluído':'Falha no movimento',`${request.command}: ${success?disk:request.error}`);}catch(e){armed=false;error=e.message;}\n  }\n  function updateRain(raw){\n    if(raw!==0&&raw!==1)return;\n    previousRain=rain?.value??null;\n    rain={raw,value:raw===rainActiveLevel,at:iso()};\n    if(rain.value){drySince=null;}else if(previousRain!==false){drySince=now();}\n  }\n  function systemCommand(cmd,reason,key){\n    try{command({command:cmd,reason,requestId:key,expiresAt:new Date(now()+10000).toISOString()},'Sistema','automatic');}\n    catch(e){event('Sistema','Acionamento não executado',`${reason}: ${e.message}`);}\n  }\n  function tick(){\n    if(closed)return;\n    readRoof();\n    const t=now();\n    if(lastTick!==null&&Math.abs(t-lastTick-1000)>60000){armed=false;clockTrusted=false;event('Sistema','Relógio alterado','Acionamento desabilitado para revisão dos horários.');}\n    lastTick=t;\n    if(!armed||active)return;\n    const s=persisted.settings;\n    if(s.mode==='AUTOMATICO'&&s.rainEnabled&&rain){\n      const target=rain.value?'close':s.reopenWhenDry&&drySince!==null&&t-drySince>=s.dryDelaySeconds*1000?'open':null;\n      if(target&&target!==lastRainAction){lastRainAction=target;if(roof!==(target==='open'?'OPEN':'CLOSED'))systemCommand(target,rain.value?'Chuva detectada':'Chuva encerrada após espera',`rain-${t}-${target}`);}\n    }\n    if(s.mode!=='MANUAL'||!s.scheduleEnabled||!clockTrusted)return;\n    const parts=new Intl.DateTimeFormat('en-CA',{timeZone:s.timeZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(t));\n    const values=Object.fromEntries(parts.map(p=>[p.type,p.value]));\n    const date=`${values.year}-${values.month}-${values.day}`,time=`${values.hour}:${values.minute}`;\n    const cmd=time===s.openingTime?'open':time===s.closingTime?'close':null;if(!cmd)return;\n    const key=`schedule-${date}-${cmd}`;if(persisted.fired.includes(key))return;\n    persisted.fired.push(key);persisted.fired=persisted.fired.slice(-100);save();\n    systemCommand(cmd,`Horário ${time} (${s.timeZone})`,key);\n  }\n  function synchronize(timestamp){\n    const delta=Math.abs(Date.parse(timestamp)-now());clockTrusted=Number.isFinite(delta)&&delta<=15000;return {ok:clockTrusted,deltaMs:delta};\n  }\n  function setTelegramEnabled(enabled,actor){\n    if(typeof enabled!=='boolean')fail('Configuração de Telegram inválida.');\n    if(enabled&&!deps.isTelegramConfigured?.())fail('Bot e conversa ainda não configurados.',503);\n    persisted.settings.telegramEnabled=enabled;persisted.revision++;\n    event(actor,enabled?'Avisos Telegram ativados':'Avisos Telegram desativados','Aplicável ao início de chuva nos modos Manual e Automático.');\n    return {ok:true};\n  }\n  function notificationContext(){return {mode:persisted.settings.mode,enabled:persisted.settings.telegramEnabled,armed,roof:readRoof(),rainEnabled:persisted.settings.rainEnabled,clockTrusted};}\n  function snapshot(){\n    const observed=readRoof();\n    return {at:iso(),executor:'node-red-exec',settings:persisted.settings,revision:persisted.revision,armed,clockTrusted,roof:!active&&['OPENING','CLOSING'].includes(observed)?'UNKNOWN':observed,storedState:observed,active,lastResult,requests:persisted.requests.slice(0,50),audit:persisted.events,rain,rainActiveLevel,runtimeUser:os.userInfo().username,hardware:availability()};\n  }\n  const ticker=timers.setInterval(()=>{try{tick();}catch(e){armed=false;error=e.message;}},1000);\n  return {snapshot,setSettings,arm,command,receiveExec,updateRain,synchronize,setTelegramEnabled,notificationContext,tick,close(){closed=true;armed=false;timers.clearInterval(ticker);timers.clearTimeout(commandTimer);}};\n};\nfunction dispatch(command,requestId){\n  const index=[\"open\",\"close\",\"home\"].indexOf(command);\n  if(index<0)throw new Error('Comando inválido.');\n  const outputs=[null,null,null,null];\n  outputs[index+1]={requestId};\n  node.send(outputs);\n}\nconst runtime=factory({fs:cgFs,os:cgOs,dispatch,isTelegramConfigured:()=>global.get('cgTelegramRuntime')?.snapshot().configured===true},{\"binary\":\"/usr/local/bin/climaguard-motor\",\"useSudo\":true,\"rainActiveLevel\":0,\"stateFile\":\"/var/lib/roof_state.txt\",\"timeoutMs\":120000});\nglobal.set('cgRoofRuntime',runtime);\nconst rain=global.get('cgRain');\nif(rain&&(rain.rainActiveLevel??1)===0)runtime.updateRain(rain.raw);",
+        "finalize": "global.get('cgRoofRuntime')?.close();global.set('cgRoofRuntime',null);",
+        "libs": [
+            {
+                "var": "cgFs",
+                "module": "fs"
+            },
+            {
+                "var": "cgOs",
+                "module": "os"
+            }
+        ],
+        "x": 650,
+        "y": 220,
+        "wires": [
+            [
+                "cg-control-response"
+            ],
+            [
+                "cg-motor-exec-open"
+            ],
+            [
+                "cg-motor-exec-close"
+            ],
+            [
+                "cg-motor-exec-home"
+            ]
+        ]
+    },
+    {
+        "id": "cg-control-response",
+        "type": "http response",
+        "z": "cg-control-v1",
+        "name": "Resultado JSON",
+        "statusCode": "",
+        "headers": {},
+        "x": 900,
+        "y": 220,
+        "wires": []
+    },
+    {
+        "id": "cg-motor-exec-open",
+        "type": "exec",
+        "z": "cg-control-v1",
+        "command": "/usr/bin/sudo -n /usr/local/bin/climaguard-motor",
+        "addpay": false,
+        "append": "open",
+        "useSpawn": "true",
+        "timer": "120",
+        "oldrc": false,
+        "name": "Motor · open",
+        "x": 900,
+        "y": 320,
+        "wires": [
+            [
+                "cg-motor-result-stdout"
+            ],
+            [
+                "cg-motor-result-stderr"
+            ],
+            [
+                "cg-motor-result-exit"
+            ]
+        ]
+    },
+    {
+        "id": "cg-motor-exec-close",
+        "type": "exec",
+        "z": "cg-control-v1",
+        "command": "/usr/bin/sudo -n /usr/local/bin/climaguard-motor",
+        "addpay": false,
+        "append": "close",
+        "useSpawn": "true",
+        "timer": "120",
+        "oldrc": false,
+        "name": "Motor · close",
+        "x": 900,
+        "y": 380,
+        "wires": [
+            [
+                "cg-motor-result-stdout"
+            ],
+            [
+                "cg-motor-result-stderr"
+            ],
+            [
+                "cg-motor-result-exit"
+            ]
+        ]
+    },
+    {
+        "id": "cg-motor-exec-home",
+        "type": "exec",
+        "z": "cg-control-v1",
+        "command": "/usr/bin/sudo -n /usr/local/bin/climaguard-motor",
+        "addpay": false,
+        "append": "home",
+        "useSpawn": "true",
+        "timer": "120",
+        "oldrc": false,
+        "name": "Motor · home",
+        "x": 900,
+        "y": 440,
+        "wires": [
+            [
+                "cg-motor-result-stdout"
+            ],
+            [
+                "cg-motor-result-stderr"
+            ],
+            [
+                "cg-motor-result-exit"
+            ]
+        ]
+    },
+    {
+        "id": "cg-motor-result-stdout",
+        "type": "function",
+        "z": "cg-control-v1",
+        "name": "Estado final",
+        "func": "global.get('cgRoofRuntime')?.receiveExec(msg.requestId,\"stdout\",msg.payload); return null;",
+        "outputs": 0,
+        "libs": [],
+        "x": 1160,
+        "y": 320,
+        "wires": []
+    },
+    {
+        "id": "cg-motor-result-stderr",
+        "type": "function",
+        "z": "cg-control-v1",
+        "name": "Aviso ou erro",
+        "func": "global.get('cgRoofRuntime')?.receiveExec(msg.requestId,\"stderr\",msg.payload); return null;",
+        "outputs": 0,
+        "libs": [],
+        "x": 1160,
+        "y": 380,
+        "wires": []
+    },
+    {
+        "id": "cg-motor-result-exit",
+        "type": "function",
+        "z": "cg-control-v1",
+        "name": "Término do processo",
+        "func": "global.get('cgRoofRuntime')?.receiveExec(msg.requestId,\"exit\",msg.payload); return null;",
+        "outputs": 0,
+        "libs": [],
+        "x": 1160,
+        "y": 440,
+        "wires": []
+    },
+    {
+        "id": "cg-tg-http-status",
+        "type": "http in",
+        "z": "cg-telegram-v1",
+        "name": "GET Telegram status",
+        "url": "/climaguard/telegram/status",
+        "method": "get",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 150,
+        "y": 130,
+        "wires": [
+            [
+                "cg-tg-route-status"
+            ]
+        ]
+    },
+    {
+        "id": "cg-tg-route-status",
+        "type": "change",
+        "z": "cg-telegram-v1",
+        "name": "status",
+        "rules": [
+            {
+                "t": "set",
+                "p": "cgTelegramRoute",
+                "pt": "msg",
+                "to": "status",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 380,
+        "y": 130,
+        "wires": [
+            [
+                "cg-tg-manager"
+            ]
+        ]
+    },
+    {
+        "id": "cg-tg-http-configure",
+        "type": "http in",
+        "z": "cg-telegram-v1",
+        "name": "POST Telegram configure",
+        "url": "/climaguard/telegram/configure",
+        "method": "post",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 150,
+        "y": 195,
+        "wires": [
+            [
+                "cg-tg-route-configure"
+            ]
+        ]
+    },
+    {
+        "id": "cg-tg-route-configure",
+        "type": "change",
+        "z": "cg-telegram-v1",
+        "name": "configure",
+        "rules": [
+            {
+                "t": "set",
+                "p": "cgTelegramRoute",
+                "pt": "msg",
+                "to": "configure",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 380,
+        "y": 195,
+        "wires": [
+            [
+                "cg-tg-manager"
+            ]
+        ]
+    },
+    {
+        "id": "cg-tg-http-discover",
+        "type": "http in",
+        "z": "cg-telegram-v1",
+        "name": "POST Telegram discover",
+        "url": "/climaguard/telegram/discover",
+        "method": "post",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 150,
+        "y": 260,
+        "wires": [
+            [
+                "cg-tg-route-discover"
+            ]
+        ]
+    },
+    {
+        "id": "cg-tg-route-discover",
+        "type": "change",
+        "z": "cg-telegram-v1",
+        "name": "discover",
+        "rules": [
+            {
+                "t": "set",
+                "p": "cgTelegramRoute",
+                "pt": "msg",
+                "to": "discover",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 380,
+        "y": 260,
+        "wires": [
+            [
+                "cg-tg-manager"
+            ]
+        ]
+    },
+    {
+        "id": "cg-tg-http-test",
+        "type": "http in",
+        "z": "cg-telegram-v1",
+        "name": "POST Telegram test",
+        "url": "/climaguard/telegram/test",
+        "method": "post",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 150,
+        "y": 325,
+        "wires": [
+            [
+                "cg-tg-route-test"
+            ]
+        ]
+    },
+    {
+        "id": "cg-tg-route-test",
+        "type": "change",
+        "z": "cg-telegram-v1",
+        "name": "test",
+        "rules": [
+            {
+                "t": "set",
+                "p": "cgTelegramRoute",
+                "pt": "msg",
+                "to": "test",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 380,
+        "y": 325,
+        "wires": [
+            [
+                "cg-tg-manager"
+            ]
+        ]
+    },
+    {
+        "id": "cg-tg-http-enabled",
+        "type": "http in",
+        "z": "cg-telegram-v1",
+        "name": "POST Telegram enabled",
+        "url": "/climaguard/telegram/enabled",
+        "method": "post",
+        "upload": false,
+        "swaggerDoc": "",
+        "x": 150,
+        "y": 390,
+        "wires": [
+            [
+                "cg-tg-route-enabled"
+            ]
+        ]
+    },
+    {
+        "id": "cg-tg-route-enabled",
+        "type": "change",
+        "z": "cg-telegram-v1",
+        "name": "enabled",
+        "rules": [
+            {
+                "t": "set",
+                "p": "cgTelegramRoute",
+                "pt": "msg",
+                "to": "enabled",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 380,
+        "y": 390,
+        "wires": [
+            [
+                "cg-tg-manager"
+            ]
+        ]
+    },
+    {
+        "id": "cg-tg-rain-link",
+        "type": "link in",
+        "z": "cg-telegram-v1",
+        "name": "Início de chuva MHRT",
+        "links": [
+            "cg-rain-alert-link"
+        ],
+        "x": 135,
+        "y": 430,
+        "wires": [
+            [
+                "cg-tg-rain-route"
+            ]
+        ]
+    },
+    {
+        "id": "cg-tg-rain-route",
+        "type": "change",
+        "z": "cg-telegram-v1",
+        "name": "rain",
+        "rules": [
+            {
+                "t": "set",
+                "p": "cgTelegramRoute",
+                "pt": "msg",
+                "to": "rain",
+                "tot": "str"
+            }
+        ],
+        "action": "",
+        "property": "",
+        "from": "",
+        "to": "",
+        "reg": false,
+        "x": 380,
+        "y": 430,
+        "wires": [
+            [
+                "cg-tg-manager"
+            ]
+        ]
+    },
+    {
+        "id": "cg-tg-manager",
+        "type": "function",
+        "z": "cg-telegram-v1",
+        "name": "Chuva e fila persistente",
+        "func": "\nconst outbox=global.get('cgTelegramRuntime');\nif(msg.cgTelegramRoute==='rain'&&!msg.req){\n if((msg.cgRainActiveLevel??1)===0){\n  const raw=msg.payload;\n  if(raw===0||raw===1||raw==='0'||raw==='1')outbox?.observeRain(Number(raw));\n }\n return null;\n}\nif(msg.cgTelegramRoute==='delivery'&&!msg.req){outbox?.complete(msg.payload);return null;}\nmsg.headers={'Content-Type':'application/json','Cache-Control':'no-store'};\nif(msg.req.headers.authorization!==\"Bearer e1d586cc01d48ec42273e60120536f76024a556f39a199056e7a5b7c060f1dd3\"){msg.statusCode=401;msg.payload={message:'Não autorizado'};return [msg,null];}\nif(!outbox){msg.statusCode=503;msg.payload={message:'Serviço Telegram iniciando.'};return [msg,null];}\nconst request=function telegramRequest(https, token, method, payload, callback) {\n  if(!/^\\d{5,16}:[A-Za-z0-9_-]{20,120}$/.test(token)||!['getMe','getUpdates','sendMessage'].includes(method)){\n    callback({ok:false,message:'Token do bot inválido.',retryable:false});return;\n  }\n  let finished=false,written=false;\n  function done(result){if(finished)return;finished=true;callback(result);}\n  let request;\n  try{\n    const body=JSON.stringify(payload);\n    request=https.request({hostname:'api.telegram.org',port:443,path:`/bot${token}/${method}`,method:'POST',headers:{'Content-Type':'application/json','Content-Length':Buffer.byteLength(body)}},response=>{\n      let data='';\n      response.on('data',part=>{data+=part;if(data.length>262144){request.destroy();done({ok:false,message:'Resposta do Telegram excedeu o limite.',uncertain:method==='sendMessage'});}});\n      response.on('end',()=>{\n        let result;try{result=JSON.parse(data);}catch{done({ok:false,message:'Resposta inválida do Telegram.',uncertain:method==='sendMessage'});return;}\n        if(response.statusCode===200&&result.ok===true){\n          const valid=method==='sendMessage'?Number.isSafeInteger(result.result?.message_id)&&result.result.message_id>0:method==='getUpdates'?Array.isArray(result.result):Number.isSafeInteger(result.result?.id)&&result.result.is_bot===true;\n          if(!valid){done({ok:false,message:'Resposta incompleta do Telegram.',uncertain:method==='sendMessage'});return;}\n          done({ok:true,result:result.result});return;\n        }\n        const code=result.error_code??response.statusCode;\n        const descriptions={400:'Conversa inválida. Envie /start ao bot e confira o Chat ID.',401:'Token do bot recusado pelo Telegram.',403:'O bot não pode enviar para essa conversa. Confira se foi iniciado ou bloqueado.',409:'Há outro serviço ou webhook recebendo mensagens desse bot.',429:'Limite de mensagens do Telegram atingido.'};\n        done({ok:false,message:descriptions[code]??'O Telegram recusou a solicitação.',retryable:code===429||code>=500,retryAfterSeconds:Math.max(1,Math.min(3600,Number(result.parameters?.retry_after)||5))});\n      });\n      response.on('error',()=>done({ok:false,message:'Conexão interrompida durante a resposta do Telegram.',uncertain:method==='sendMessage'}));\n    });\n    request.on('finish',()=>{written=true;});\n    request.on('error',e=>{\n      const beforeSend=!written&&['ENOTFOUND','EAI_AGAIN','ECONNREFUSED','ENETUNREACH','EHOSTUNREACH'].includes(e.code);\n      done({ok:false,message:'Sem comunicação HTTPS com o Telegram. Verifique a internet do Raspberry.',retryable:beforeSend,uncertain:method==='sendMessage'&&!beforeSend});\n    });\n    request.setTimeout(10000,()=>{request.destroy();done({ok:false,message:'Tempo de resposta do Telegram excedido.',uncertain:method==='sendMessage'});});\n    request.end(body);\n  }catch{done({ok:false,message:'Não foi possível iniciar a comunicação com o Telegram.',retryable:!written,uncertain:written&&method==='sendMessage'});}\n};\nconst input=msg.payload??{};const actor=String(input.actor??'Administrador');\nfunction reply(status,payload){msg.statusCode=status;msg.payload=payload;node.send([msg,null]);node.done();}\nfunction error(e){reply(e.status??503,{message:e.message??'Falha ao configurar o Telegram.'});}\ntry{\n if(msg.cgTelegramRoute==='status'){return [{...msg,statusCode:200,payload:outbox.snapshot()},null];}\n if(msg.cgTelegramRoute==='test'){const result=outbox.test(actor);return [{...msg,statusCode:202,payload:result},null];}\n if(msg.cgTelegramRoute==='enabled'){const runtime=global.get('cgRoofRuntime');if(!runtime)throw Object.assign(new Error('Controlador ainda não disponível.'),{status:503});runtime.setTelegramEnabled(input.enabled,actor);return [{...msg,statusCode:200,payload:{ok:true}},null];}\n const secret=outbox.credentials();const botToken=String(input.token||secret?.token||'').trim();\n if(msg.cgTelegramRoute==='discover'){\n  request(cgHttps,botToken,'getUpdates',{timeout:0,limit:50,allowed_updates:['message','channel_post']},result=>{\n   if(!result.ok){reply(503,{message:result.message});return;}\n   const chats=new Map();\n   for(const update of result.result??[]){const chat=(update?.message??update?.channel_post)?.chat;if(chat&&Number.isSafeInteger(chat.id))chats.set(String(chat.id),{id:String(chat.id),label:[chat.title??chat.first_name,chat.last_name].filter(Boolean).join(' ')||String(chat.id),type:chat.type});}\n   reply(200,{chats:[...chats.values()]});\n  });return;\n }\n if(msg.cgTelegramRoute==='configure'){\n  request(cgHttps,botToken,'getMe',{},result=>{\n   if(!result.ok){reply(503,{message:result.message});return;}\n   try{const configured=outbox.configure({token:botToken,chatId:input.chatId},actor);const runtime=global.get('cgRoofRuntime');if(runtime)runtime.setTelegramEnabled(true,actor);reply(200,{...configured,botName:result.result?.username??null});}catch(e){error(e);}\n  });return;\n }\n reply(404,{message:'Operação desconhecida.'});\n}catch(e){error(e);}return;",
+        "outputs": 2,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "const factory=function createTelegramOutbox(deps, options={}) {\n  const {fs,os}=deps;\n  const now=deps.now??Date.now;\n  const timers=deps.timers??{setInterval,clearInterval};\n  const rainActiveLevel=options.rainActiveLevel??1;\n  if (rainActiveLevel!==0&&rainActiveLevel!==1) throw new Error('Nível ativo de chuva inválido.');\n  const directory=options.directory??os.homedir()+'/.climaguard';\n  const statePath=directory+'/telegram-outbox.json',secretPath=directory+'/telegram-secret.json';\n  let store={rainActiveLevel,lastRaw:null,drySince:null,episodeOpen:false,sequence:0,jobs:[],events:[]};\n  let secret=null,error='',inflight=null,stopped=false;\n  const iso=()=>new Date(now()).toISOString();\n  function fail(message,status=400){throw Object.assign(new Error(message),{status});}\n  function write(file,value){\n    const fd=fs.openSync(file+'.tmp','w',0o600);\n    try{fs.writeFileSync(fd,JSON.stringify(value));fs.fsyncSync(fd);}finally{fs.closeSync(fd);}\n    fs.renameSync(file+'.tmp',file);\n  }\n  function save(){try{write(statePath,store);}catch{error='Não foi possível persistir a fila de alertas.';fail(error,503);}}\n  function audit(action,detail,actor='Sistema'){\n    store.events.unshift({id:'tg-'+now().toString(36)+'-'+Math.random().toString(36).slice(2),at:iso(),actor,action,detail});\n    store.events=store.events.slice(0,200);save();\n  }\n  try{\n    fs.mkdirSync(directory,{recursive:true,mode:0o700});\n    if(fs.existsSync(statePath)){store=JSON.parse(fs.readFileSync(statePath,'utf8'));if(!Array.isArray(store.jobs)||!Array.isArray(store.events))throw new Error('Fila inválida');}\n    if(fs.existsSync(secretPath))secret=JSON.parse(fs.readFileSync(secretPath,'utf8'));\n    for(const job of store.jobs)if(job.status==='SENDING'){job.status='UNCERTAIN';job.error='Serviço reiniciado antes da confirmação da entrega.';job.failedAt=iso();}\n    const polarityChanged=(store.rainActiveLevel??1)!==rainActiveLevel;\n    store.rainActiveLevel=rainActiveLevel;\n    if(polarityChanged){\n      store.lastRaw=null;\n      store.drySince=null;\n      store.episodeOpen=false;\n      store.waitingForRainBaseline=true;\n      for(const job of store.jobs){\n        if(job.kind!=='RAIN_START')continue;\n        if(job.status==='QUEUED'){\n          job.status='CANCELLED';\n          job.error='A polaridade do sensor de chuva foi corrigida.';\n        }\n        // An old in-flight request may still return after the flow restarts.\n        if(job.status==='UNCERTAIN')job.obsoleteRainPolarity=true;\n      }\n      audit('Polaridade do sensor de chuva atualizada','O primeiro sinal define a referência para novos alertas.');\n    }else save();\n  }catch{error='Não foi possível carregar o armazenamento do Telegram.';}\n  function context(){\n    const live=deps.getContext?.();if(live)return live;\n    try{const data=JSON.parse(fs.readFileSync(directory+'/control.json','utf8'));return {mode:data.settings.mode,enabled:data.settings.telegramEnabled,armed:false,roof:'UNKNOWN',rainEnabled:data.settings.rainEnabled};}catch{return {mode:'MANUAL',enabled:false,armed:false,roof:'UNKNOWN',rainEnabled:true};}\n  }\n  function configured(){return !!secret&&/^\\d{5,16}:[A-Za-z0-9_-]{20,120}$/.test(secret.token)&&/^-?\\d{1,20}$/.test(secret.chatId);}\n  function credentials(){return secret?{token:secret.token,chatId:secret.chatId}:null;}\n  function configure(input,actor){\n    if(error)fail(error,503);\n    const token=input.token||secret?.token;\n    const chatId=String(input.chatId??'').trim();\n    if(!/^\\d{5,16}:[A-Za-z0-9_-]{20,120}$/.test(token??'')||!/^\\-?\\d{1,20}$/.test(chatId))fail('Informe um token válido e o Chat ID da conversa.');\n    if(store.jobs.some(j=>j.status==='SENDING'))fail('Aguarde o envio em andamento antes de trocar a conversa.',409);\n    write(secretPath,{token,chatId});secret={token,chatId};\n    // Never redirect an old queued alert to a newly selected recipient.\n    for(const job of store.jobs)if(job.status==='QUEUED')job.status='CANCELLED';\n    audit('Telegram configurado','Bot e conversa cadastrados no Raspberry. Credenciais não incluídas na auditoria.',actor);\n    return {ok:true,configured:true,chatId};\n  }\n  function enqueue(kind,text,id){\n    if(error)fail(error,503);\n    if(!configured())fail('Cadastre o bot e a conversa antes de enviar alertas.',503);\n    const duplicate=store.jobs.find(j=>j.id===id);if(duplicate)return duplicate;\n    if(store.jobs.filter(j=>['QUEUED','SENDING'].includes(j.status)).length>=100)fail('Fila do Telegram cheia. Verifique a internet do Raspberry.',503);\n    const job={id,kind,text,chatId:secret.chatId,status:'QUEUED',attempts:0,nextAt:now(),createdAt:iso(),messageId:null,error:null};\n    store.jobs.unshift(job);const pending=store.jobs.filter(j=>['QUEUED','SENDING'].includes(j.status));store.jobs=[...pending,...store.jobs.filter(j=>!['QUEUED','SENDING'].includes(j.status)).slice(0,Math.max(0,200-pending.length))];save();return job;\n  }\n  function observeRain(raw){\n    if(raw!==0&&raw!==1)return;\n    const raining=raw===rainActiveLevel;\n    if(store.waitingForRainBaseline){\n      store.waitingForRainBaseline=false;\n      store.lastRaw=raw;\n      store.drySince=raining?null:now();\n      store.episodeOpen=raining;\n      save();\n      return;\n    }\n    const previous=store.lastRaw;\n    if(previous===raw)return;\n    store.lastRaw=raw;\n    if(!raining){store.drySince=now();save();return;}\n    const newEpisode=!store.episodeOpen||(store.drySince!==null&&now()-store.drySince>=5000);\n    if(!newEpisode){save();return;}\n    store.episodeOpen=true;store.drySince=null;store.sequence++;save();\n    const state=context();\n    if(!state.enabled){audit('Chuva detectada','Avisos do Telegram estão desativados. O modo de operação não foi alterado.');return;}\n    if(!configured()){audit('Alerta não enviado','Telegram ativado, mas faltam credenciais válidas.');return;}\n    const when=new Date(now()).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});\n    const manual=state.mode==='MANUAL';\n    const behavior=manual?'Modo manual: a chuva não movimenta o telhado sozinha.':!state.armed?'Modo automático: acionamento desabilitado; fechamento não será iniciado.':!state.rainEnabled?'Modo automático: regra de fechamento por chuva desativada.':'Modo automático: fechamento sob controle do Raspberry. Aguarde a confirmação de conclusão.';\n    const text=`ClimaGuard Pro\\nChuva detectada pelo sensor MHRT.\\n${behavior}\\nEstado informado: ${state.roof??'UNKNOWN'}.\\nHorário do Raspberry: ${when}${state.clockTrusted===false?' (relógio ainda não sincronizado)':''}.\\nEvento: chuva-${store.sequence}`;\n    enqueue('RAIN_START',text,'rain-'+store.sequence);audit('Alerta de chuva enfileirado',`Evento chuva-${store.sequence}; modo ${state.mode}.`);\n  }\n  function pump(){\n    if(stopped||error||inflight||!configured()||!context().enabled)return;\n    const job=store.jobs.filter(j=>j.status==='QUEUED'&&j.nextAt<=now()).at(-1);if(!job)return;\n    if(now()-Date.parse(job.createdAt)>600000){job.status='EXPIRED';job.error='Alerta não enviado no prazo de dez minutos.';job.failedAt=iso();audit('Alerta expirado',job.id+' não foi enviado em até 10 minutos.');return;}\n    job.status='SENDING';job.attempts++;job.attempt=now().toString(36)+'-'+Math.random().toString(36).slice(2);inflight=job.id;save();\n    try{deps.dispatch({id:job.id,attempt:job.attempt,chatId:job.chatId,text:job.text});}catch{complete({id:job.id,attempt:job.attempt,ok:false,message:'Não foi possível despachar o alerta.',retryable:true});}\n  }\n  function complete(result){\n    const job=store.jobs.find(j=>j.id===result.id&&j.attempt===result.attempt);\n    if(!job||!['SENDING','UNCERTAIN'].includes(job.status))return;\n    if(inflight===job.id)inflight=null;\n    if(result.ok){job.status='DELIVERED';job.messageId=result.messageId??null;job.sentAt=iso();job.error=null;audit('Telegram enviado',job.id+' confirmado pela API do Telegram.');}\n    else{\n      job.error=String(result.message??'Falha de envio.').slice(0,300);\n      job.failedAt=iso();\n      if(result.uncertain){job.status='UNCERTAIN';}\n      else if(result.retryable&&!job.obsoleteRainPolarity&&job.attempts<3){job.status='QUEUED';job.nextAt=now()+Math.max(5000,Math.min(3600000,(result.retryAfterSeconds??5)*1000));}\n      else job.status='FAILED';\n      audit('Falha no Telegram',`${job.id}: ${job.error} (${job.status}).`);\n    }\n  }\n  function test(actor){\n    if(!context().enabled)fail('Ative e salve os avisos do Telegram primeiro.');\n    const id='test-'+now().toString(36)+'-'+Math.random().toString(36).slice(2);\n    const job=enqueue('TEST',`ClimaGuard Pro\\nTeste solicitado por ${actor}.\\nOs avisos de início de chuva funcionam nos modos Manual e Automático.`,id);\n    audit('Teste Telegram enfileirado',id,actor);return {ok:true,queued:true,id:job.id};\n  }\n  function snapshot(){const enabled=context().enabled===true;return {configured:configured(),enabled,rainActiveLevel,chatId:secret?.chatId??null,error:error||null,pending:store.jobs.filter(j=>['QUEUED','SENDING'].includes(j.status)).length,lastDelivery:store.jobs.find(j=>j.status==='DELIVERED')??null,lastFailure:store.jobs.find(j=>['FAILED','UNCERTAIN','EXPIRED'].includes(j.status))??null,audit:store.events};}\n  const timer=timers.setInterval(()=>{try{pump();}catch{error='Falha ao processar a fila do Telegram.';}},1000);\n  return {observeRain,configure,credentials,test,pump,complete,snapshot,close(){stopped=true;timers.clearInterval(timer);}};\n};const outbox=factory({fs:cgFs,os:cgOs,getContext:()=>global.get('cgRoofRuntime')?.notificationContext?.(),dispatch:job=>node.send([null,{payload:job}])},{rainActiveLevel:0});global.set('cgTelegramRuntime',outbox);const rain=global.get('cgRain');if(rain&&(rain.rainActiveLevel??1)===0)outbox.observeRain(rain.raw);",
+        "finalize": "global.get('cgTelegramRuntime')?.close();global.set('cgTelegramRuntime',null);",
+        "libs": [
+            {
+                "var": "cgFs",
+                "module": "fs"
+            },
+            {
+                "var": "cgOs",
+                "module": "os"
+            },
+            {
+                "var": "cgHttps",
+                "module": "https"
+            }
+        ],
+        "x": 650,
+        "y": 220,
+        "wires": [
+            [
+                "cg-tg-response"
+            ],
+            [
+                "cg-tg-send"
+            ]
+        ]
+    },
+    {
+        "id": "cg-tg-send",
+        "type": "function",
+        "z": "cg-telegram-v1",
+        "name": "Enviar Telegram por HTTPS",
+        "func": "\nconst outbox=global.get('cgTelegramRuntime');const secret=outbox?.credentials();const job=msg.payload;\nconst request=function telegramRequest(https, token, method, payload, callback) {\n  if(!/^\\d{5,16}:[A-Za-z0-9_-]{20,120}$/.test(token)||!['getMe','getUpdates','sendMessage'].includes(method)){\n    callback({ok:false,message:'Token do bot inválido.',retryable:false});return;\n  }\n  let finished=false,written=false;\n  function done(result){if(finished)return;finished=true;callback(result);}\n  let request;\n  try{\n    const body=JSON.stringify(payload);\n    request=https.request({hostname:'api.telegram.org',port:443,path:`/bot${token}/${method}`,method:'POST',headers:{'Content-Type':'application/json','Content-Length':Buffer.byteLength(body)}},response=>{\n      let data='';\n      response.on('data',part=>{data+=part;if(data.length>262144){request.destroy();done({ok:false,message:'Resposta do Telegram excedeu o limite.',uncertain:method==='sendMessage'});}});\n      response.on('end',()=>{\n        let result;try{result=JSON.parse(data);}catch{done({ok:false,message:'Resposta inválida do Telegram.',uncertain:method==='sendMessage'});return;}\n        if(response.statusCode===200&&result.ok===true){\n          const valid=method==='sendMessage'?Number.isSafeInteger(result.result?.message_id)&&result.result.message_id>0:method==='getUpdates'?Array.isArray(result.result):Number.isSafeInteger(result.result?.id)&&result.result.is_bot===true;\n          if(!valid){done({ok:false,message:'Resposta incompleta do Telegram.',uncertain:method==='sendMessage'});return;}\n          done({ok:true,result:result.result});return;\n        }\n        const code=result.error_code??response.statusCode;\n        const descriptions={400:'Conversa inválida. Envie /start ao bot e confira o Chat ID.',401:'Token do bot recusado pelo Telegram.',403:'O bot não pode enviar para essa conversa. Confira se foi iniciado ou bloqueado.',409:'Há outro serviço ou webhook recebendo mensagens desse bot.',429:'Limite de mensagens do Telegram atingido.'};\n        done({ok:false,message:descriptions[code]??'O Telegram recusou a solicitação.',retryable:code===429||code>=500,retryAfterSeconds:Math.max(1,Math.min(3600,Number(result.parameters?.retry_after)||5))});\n      });\n      response.on('error',()=>done({ok:false,message:'Conexão interrompida durante a resposta do Telegram.',uncertain:method==='sendMessage'}));\n    });\n    request.on('finish',()=>{written=true;});\n    request.on('error',e=>{\n      const beforeSend=!written&&['ENOTFOUND','EAI_AGAIN','ECONNREFUSED','ENETUNREACH','EHOSTUNREACH'].includes(e.code);\n      done({ok:false,message:'Sem comunicação HTTPS com o Telegram. Verifique a internet do Raspberry.',retryable:beforeSend,uncertain:method==='sendMessage'&&!beforeSend});\n    });\n    request.setTimeout(10000,()=>{request.destroy();done({ok:false,message:'Tempo de resposta do Telegram excedido.',uncertain:method==='sendMessage'});});\n    request.end(body);\n  }catch{done({ok:false,message:'Não foi possível iniciar a comunicação com o Telegram.',retryable:!written,uncertain:written&&method==='sendMessage'});}\n};\nif(!secret){msg.cgTelegramRoute='delivery';msg.payload={id:job.id,attempt:job.attempt,ok:false,message:'Credenciais indisponíveis.'};return msg;}\nrequest(cgHttps,secret.token,'sendMessage',{chat_id:job.chatId,text:job.text,link_preview_options:{is_disabled:true}},result=>{\n msg.cgTelegramRoute='delivery';msg.payload={id:job.id,attempt:job.attempt,ok:result.ok===true,messageId:result.result?.message_id??null,message:result.message,retryable:result.retryable,uncertain:result.uncertain,retryAfterSeconds:result.retryAfterSeconds};node.send(msg);node.done();\n});return;",
+        "outputs": 1,
+        "timeout": 0,
+        "noerr": 0,
+        "initialize": "",
+        "finalize": "",
+        "libs": [
+            {
+                "var": "cgHttps",
+                "module": "https"
+            }
+        ],
+        "x": 930,
+        "y": 300,
+        "wires": [
+            [
+                "cg-tg-manager"
+            ]
+        ]
+    },
+    {
+        "id": "cg-tg-response",
+        "type": "http response",
+        "z": "cg-telegram-v1",
+        "name": "Resposta ao painel web",
+        "statusCode": "",
+        "headers": {},
+        "x": 950,
+        "y": 150,
+        "wires": []
+    },
+    {
+        "id": "cg-tg-note",
+        "type": "comment",
+        "z": "cg-telegram-v1",
+        "name": "1 alerta por início de chuva em Manual e Automático",
+        "info": "Cadastre o bot e a conversa pela aplicação web. Leituras de chuva repetidas não geram novos envios. O motor não é acionado por esta aba.",
+        "x": 450,
+        "y": 45,
+        "wires": []
+    },
+    {
+        "id": "e27a6c5a4913969b",
+        "type": "global-config",
+        "env": [],
+        "modules": {
+            "node-red-node-pi-gpio": "2.0.7"
+        }
+    }
+]
